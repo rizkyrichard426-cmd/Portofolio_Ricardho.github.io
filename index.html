@@ -991,6 +991,25 @@
   .hp-field{position:absolute!important;width:1px!important;height:1px!important;padding:0!important;margin:-1px!important;overflow:hidden!important;clip:rect(0,0,0,0)!important;white-space:nowrap!important;border:0!important}
   @media(max-width:800px){.testimonial-layout{grid-template-columns:1fr}}
 
+
+  /* GENERAL COMMENTS */
+  .comment-layout{display:grid;grid-template-columns:1fr 1fr;gap:18px;align-items:start}
+  .comment-form{display:grid;gap:12px}
+  .comment-form label{display:grid;gap:6px;font-size:.88rem;font-weight:700}
+  .comment-form input,.comment-form textarea{width:100%;border:1px solid var(--line);border-radius:12px;padding:11px 13px;background:var(--bg);color:var(--text);font:inherit;outline:none;transition:border-color .2s,box-shadow .2s}
+  .comment-form textarea{min-height:125px;resize:vertical}
+  .comment-form input:focus,.comment-form textarea:focus{border-color:var(--accent);box-shadow:0 0 0 3px rgba(121,87,213,.12)}
+  .comment-form .btn{justify-self:start}
+  .comment-status{color:var(--muted);font-size:.82rem;margin:0}
+  .comment-status[data-state="success"]{color:#27845b}
+  .comment-status[data-state="error"]{color:#c34b59}
+  .comment-list{display:grid;gap:12px}
+  .comment-card{background:var(--surface);border:1px solid var(--line);border-radius:17px;padding:17px;box-shadow:var(--shadow)}
+  .comment-card p{margin:0;color:var(--text);white-space:pre-wrap;overflow-wrap:anywhere}
+  .comment-meta{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:11px;color:var(--muted);font-size:.78rem}
+  .comment-meta strong{color:var(--text)}
+  @media(max-width:800px){.comment-layout{grid-template-columns:1fr}}
+
 </style>
 
  </head>
@@ -1644,6 +1663,43 @@
      </div>
     </div>
    </section>
+
+   <section class="section alt" id="comments">
+    <div class="wrap">
+     <div class="section-head reveal">
+      <span class="kicker" data-i18n="commentsKicker">Diskusi</span>
+      <h2 data-i18n="commentsTitle">Ruang Komentar</h2>
+      <p data-i18n="commentsDesc">Punya pertanyaan, pendapat, atau ingin berdiskusi? Tinggalkan pesan di sini.</p>
+     </div>
+     <div class="comment-layout">
+      <div class="panel reveal">
+       <h3 data-i18n="commentFormTitle">Tulis komentar</h3>
+       <p class="form-note" data-i18n="commentFormDesc">Komentar akan ditinjau terlebih dahulu sebelum ditampilkan.</p>
+       <form class="comment-form" id="commentForm">
+        <label><span data-i18n="commentName">Nama</span>
+         <input id="commentName" name="name" type="text" maxlength="60" autocomplete="name" required placeholder="Nama kamu"/>
+        </label>
+        <label><span data-i18n="commentMessage">Komentar</span>
+         <textarea id="commentMessage" name="message" maxlength="1000" required placeholder="Tulis komentar atau pertanyaan kamu..."></textarea>
+        </label>
+        <label class="hp-field" aria-hidden="true">Jangan isi bagian ini
+         <input id="commentWebsite" name="website" type="text" tabindex="-1" autocomplete="off"/>
+        </label>
+        <button class="btn" id="commentSubmit" type="submit" data-i18n="commentSubmit">Kirim komentar ↗</button>
+        <p class="comment-status" id="commentStatus" role="status" aria-live="polite"></p>
+       </form>
+      </div>
+      <div class="reveal">
+       <h3 data-i18n="commentListTitle">Diskusi terbaru</h3>
+       <p class="form-note" data-i18n="commentListDesc">Komentar yang telah disetujui akan muncul di sini.</p>
+       <div class="comment-list" id="commentList" aria-live="polite">
+        <p class="empty" data-i18n="commentLoading">Memuat komentar...</p>
+       </div>
+      </div>
+     </div>
+    </div>
+   </section>
+
    <section class="section alt" id="cv">
     <div class="wrap">
      <div class="section-head reveal">
@@ -2073,6 +2129,18 @@
     testimonialError: 'Could not submit your testimonial. Please try again.',
     testimonialLoadError: 'Testimonials could not be loaded right now.',
 
+    commentsKicker: 'Discussion',
+    commentsTitle: 'Comment Space',
+    commentsDesc: 'Have a question, an opinion, or want to discuss something? Leave a message here.',
+    commentFormTitle: 'Write a comment',
+    commentFormDesc: 'Comments will be reviewed before they are published.',
+    commentName: 'Name',
+    commentMessage: 'Comment',
+    commentSubmit: 'Send comment ↗',
+    commentListTitle: 'Latest discussion',
+    commentListDesc: 'Approved comments will appear here.',
+    commentLoading: 'Loading comments...',
+
     cvTitle: 'CV overview',
     cvDesc: 'An initial CV based on the information currently available. Update it as your experience and skills grow.',
     cvProfile: 'Profile',
@@ -2128,6 +2196,11 @@
       : 'Share your experience or feedback...';
     $('#testimonialSubmit').textContent = testimonialCopy[next]?.submit ||
       (next === 'id' ? 'Kirim testimoni ↗' : 'Send testimonial ↗');
+    $('#commentName').placeholder = next === 'id' ? 'Nama kamu' : 'Your name';
+    $('#commentMessage').placeholder = next === 'id'
+      ? 'Tulis komentar atau pertanyaan kamu...'
+      : 'Write your comment or question...';
+    $('#commentSubmit').textContent = commentCopy[next].submit;
 
     $$('.details').forEach((button) => {
       const isOpen = button.closest('.project').classList.contains('open');
@@ -2316,6 +2389,153 @@
     } finally {
       testimonialSubmit.disabled = false;
       testimonialSubmit.textContent = testimonialCopy[lang].submit;
+    }
+  });
+
+
+  // ==========================================
+  // 12. GENERAL COMMENTS — SUPABASE
+  // ==========================================
+
+  const commentForm = $('#commentForm');
+  const commentList = $('#commentList');
+  const commentStatus = $('#commentStatus');
+  const commentSubmit = $('#commentSubmit');
+
+  const commentCopy = {
+    id: {
+      none: 'Belum ada komentar yang disetujui. Jadilah yang pertama berdiskusi!',
+      loadError: 'Komentar belum bisa dimuat saat ini.',
+      success: 'Terima kasih! Komentar kamu sudah dikirim dan menunggu peninjauan.',
+      error: 'Komentar gagal dikirim. Silakan coba lagi.',
+      required: 'Nama dan komentar wajib diisi.',
+      unavailable: 'Koneksi database belum tersedia.',
+      sending: 'Mengirim...',
+      submit: 'Kirim komentar ↗'
+    },
+    en: {
+      none: 'No approved comments yet. Start the discussion!',
+      loadError: 'Comments could not be loaded right now.',
+      success: 'Thank you! Your comment has been submitted for review.',
+      error: 'Could not submit your comment. Please try again.',
+      required: 'Name and comment are required.',
+      unavailable: 'Database connection is unavailable.',
+      sending: 'Sending...',
+      submit: 'Send comment ↗'
+    }
+  };
+
+  function setCommentStatus(message, state = '') {
+    commentStatus.textContent = message;
+    commentStatus.dataset.state = state;
+  }
+
+  function renderComments(items) {
+    commentList.replaceChildren();
+
+    if (!items.length) {
+      const empty = document.createElement('p');
+      empty.className = 'empty';
+      empty.textContent = commentCopy[lang].none;
+      commentList.appendChild(empty);
+      return;
+    }
+
+    items.forEach((item) => {
+      const card = document.createElement('article');
+      card.className = 'comment-card';
+
+      const message = document.createElement('p');
+      message.textContent = item.message || '';
+
+      const meta = document.createElement('div');
+      meta.className = 'comment-meta';
+      const author = document.createElement('strong');
+      author.textContent = item.name || 'Anonymous';
+      meta.appendChild(author);
+
+      if (item.created_at) {
+        const date = document.createElement('time');
+        const parsed = new Date(item.created_at);
+        if (!Number.isNaN(parsed.getTime())) {
+          date.dateTime = parsed.toISOString();
+          date.textContent = parsed.toLocaleDateString(lang === 'id' ? 'id-ID' : 'en-US', {
+            day: 'numeric', month: 'short', year: 'numeric'
+          });
+          meta.appendChild(date);
+        }
+      }
+
+      card.append(message, meta);
+      commentList.appendChild(card);
+    });
+  }
+
+  async function loadComments() {
+    try {
+      const { data, error } = await supabaseClient
+        .from('comments')
+        .select('id, name, message, created_at')
+        .eq('status', 'approved')
+        .order('created_at', { ascending: false });
+
+      if (error) throw error;
+      renderComments(data || []);
+    } catch (error) {
+      console.error('Could not load comments:', error);
+      commentList.replaceChildren();
+      const message = document.createElement('p');
+      message.className = 'empty';
+      message.textContent = commentCopy[lang].loadError;
+      commentList.appendChild(message);
+    }
+  }
+
+  if (supabaseClient) {
+    loadComments();
+  } else {
+    commentList.textContent = 'Supabase client failed to load.';
+  }
+
+  commentForm.addEventListener('submit', async (event) => {
+    event.preventDefault();
+
+    // Honeypot field: silently ignore likely automated spam.
+    if ($('#commentWebsite').value.trim()) return;
+
+    const name = $('#commentName').value.trim();
+    const message = $('#commentMessage').value.trim();
+
+    if (!name || !message) {
+      setCommentStatus(commentCopy[lang].required, 'error');
+      return;
+    }
+
+    if (!supabaseClient) {
+      setCommentStatus(commentCopy[lang].unavailable, 'error');
+      return;
+    }
+
+    commentSubmit.disabled = true;
+    commentSubmit.textContent = commentCopy[lang].sending;
+    setCommentStatus('');
+
+    try {
+      // Database default sets status='pending'; visitors cannot choose approval status.
+      const { error } = await supabaseClient
+        .from('comments')
+        .insert([{ name, message }]);
+
+      if (error) throw error;
+
+      commentForm.reset();
+      setCommentStatus(commentCopy[lang].success, 'success');
+    } catch (error) {
+      console.error('Could not submit comment:', error);
+      setCommentStatus(commentCopy[lang].error, 'error');
+    } finally {
+      commentSubmit.disabled = false;
+      commentSubmit.textContent = commentCopy[lang].submit;
     }
   });
 
